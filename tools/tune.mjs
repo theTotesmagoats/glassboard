@@ -5,7 +5,7 @@ const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceSc
 const A = await ctx.newPage(), B = await (await b.newContext({ viewport:{width:390,height:844} })).newPage();
 await A.goto(BASE); await A.click("#new-game"); await A.waitForURL(/\/r\//); await B.goto(A.url());
 await A.waitForTimeout(700);
-for (const [hMul, topPct] of [[1.0,-2],[1.0,-5],[1.0,-8],[1.02,-5],[1.02,-8],[1.04,-6]]) {
+for (const [hMul, topPct] of [[0.88,-10],[0.88,-14],[0.9,-12],[0.92,-12],[0.92,-16],[0.94,-14]]) {
   await A.evaluate(([hMul, topPct]) => {
     document.getElementById("stage").style.height = `calc(var(--board) * ${hMul})`;
     document.getElementById("plane").style.top = `${topPct}%`;

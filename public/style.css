@@ -20,12 +20,12 @@
   --edge: rgba(200, 230, 255, 0.10);
 
   /* the room */
-  --tilt: 42deg;
-  --rx: 42deg;            /* live tilt: --tilt plus a little parallax */
+  --tilt: 30deg;
+  --rx: 30deg;            /* live tilt: --tilt plus a little parallax */
   --ry: 0deg;
-  --persp: 2200px;
+  --persp: 2000px;
   --board: min(92vw, calc(100dvh - 300px), 560px);
-  --piece: 1.55;          /* piece box, in squares */
+  --piece: 1.02;          /* piece box, in squares (tilted plane foreshortens the squares, not the standing piece) */
 }
 
 * { box-sizing: border-box; }
@@ -171,7 +171,7 @@ button.primary:active { transform: translateY(1px); }
   width: 100%;
   /* The tilt shrinks the board on screen; the extra height is the standing
      pieces on the far edge. Tuned by eye against shots/. */
-  height: calc(var(--board) * 1.0);
+  height: calc(var(--board) * 0.98);
   perspective: var(--persp);
   perspective-origin: 50% 62%;
   touch-action: none;
@@ -196,9 +196,9 @@ button.primary:active { transform: translateY(1px); }
 #plane {
   position: absolute;
   left: 0;
-  top: -2%;
-  left: 3%;
-  width: 94%;
+  top: -6%;
+  left: 0;
+  width: 100%;
   aspect-ratio: 1;
   transform-style: preserve-3d;
   transform: rotateX(var(--rx)) rotateY(var(--ry));
@@ -293,14 +293,6 @@ button.primary:active { transform: translateY(1px); }
   will-change: transform;
 }
 
-.pc-wrap.refl {
-  transform: rotateY(calc(-1 * var(--ry))) rotateX(calc(-1 * var(--rx))) scaleY(-1);
-  opacity: 0.085;
-  filter: blur(1.2px);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 42%);
-  mask-image: linear-gradient(to bottom, #000 0%, transparent 42%);
-}
-
 .pc {
   display: block;
   width: 100%;
@@ -327,10 +319,9 @@ button.primary:active { transform: translateY(1px); }
   height: 22%;
   margin-left: -28%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0) 100%);
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.52), rgba(0, 0, 0, 0) 100%);
   transform: translateZ(0.5px);
   pointer-events: none;
-  filter: blur(1px);
 }
 .sq.moving .shadow { opacity: 0.35; }
 

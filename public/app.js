@@ -217,15 +217,11 @@ function pieceNode(p) {
   pos.className = "pc-pos";
   const shadow = document.createElement("div");
   shadow.className = "shadow";
-  const refl = document.createElement("div");
-  refl.className = "pc-wrap refl";
-  refl.appendChild(pieceSvg(p));
   const wrap = document.createElement("div");
   wrap.className = "pc-wrap";
   const svg = pieceSvg(p);
   wrap.appendChild(svg);
   pos.appendChild(shadow);
-  pos.appendChild(refl);
   pos.appendChild(wrap);
   return pos;
 }
