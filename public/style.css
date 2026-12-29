@@ -1,16 +1,31 @@
 /* Glassboard — one board, two clocks, text on glass.
-   No framework, no images beyond the piece SVGs. */
+   No framework, no images beyond the piece SVGs.
+
+   The board is a slab of glass floating in a dark room, seen from above the
+   far edge. #plane holds the tilt; squares lie flat on it; every piece is a
+   billboard that cancels the tilt (rotateX(-θ)) so it stands upright on the
+   glass, with a shadow and a reflection on the surface under it. */
 
 :root {
-  --bg: #0b0d10;
+  --bg: #0a0c0f;
   --ink: #e8e6e1;
   --dim: #8b9099;
   --line: rgba(255, 255, 255, 0.12);
-  --sq-light: #e9e4d8;
-  --sq-dark: #6f7f6a;
-  --glow: rgba(170, 225, 255, 0.30);
+  --glow: rgba(96, 176, 226, 0.34);
   --warn: #ffb4a2;
-  --board: min(96vw, calc(100dvh - 250px), 620px);
+
+  /* the glass */
+  --sq-light: #e6e0d2;
+  --sq-dark: #7b8874;
+  --edge: rgba(200, 230, 255, 0.10);
+
+  /* the room */
+  --tilt: 42deg;
+  --rx: 42deg;            /* live tilt: --tilt plus a little parallax */
+  --ry: 0deg;
+  --persp: 2200px;
+  --board: min(92vw, calc(100dvh - 300px), 560px);
+  --piece: 1.55;          /* piece box, in squares */
 }
 
 * { box-sizing: border-box; }
@@ -30,7 +45,8 @@ html, body {
 
 body {
   background:
-    radial-gradient(120% 80% at 50% 0%, #14181d 0%, var(--bg) 62%);
+    radial-gradient(90% 55% at 50% 8%, #171c22 0%, var(--bg) 58%),
+    radial-gradient(60% 40% at 50% 100%, #10151a 0%, transparent 70%);
 }
 
 #app {
@@ -39,7 +55,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: max(12px, env(safe-area-inset-top)) 0 max(12px, env(safe-area-inset-bottom));
+  padding: max(10px, env(safe-area-inset-top)) 0 max(10px, env(safe-area-inset-bottom));
 }
 
 /* ---------- lobby ---------- */
@@ -119,14 +135,14 @@ button.primary:active { transform: translateY(1px); }
   width: var(--board);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .seat {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 30px;
+  height: 28px;
 }
 .who { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); }
 .dot {
@@ -148,19 +164,73 @@ button.primary:active { transform: translateY(1px); }
 .clock.running { color: var(--ink); }
 .clock.low { color: var(--warn); }
 
-/* board */
+/* ---------- the stage ---------- */
 
-#board-wrap {
+#stage {
   position: relative;
   width: 100%;
-  aspect-ratio: 1;
-  border-radius: 3px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06);
-  overflow: hidden;
+  /* The tilt shrinks the board on screen; the extra height is the standing
+     pieces on the far edge. Tuned by eye against shots/. */
+  height: calc(var(--board) * 1.0);
+  perspective: var(--persp);
+  perspective-origin: 50% 62%;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
+  margin: -6px 0 -10px;
+}
+
+#stage::before {
+  content: "";
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 4%;
+  height: 42%;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(160, 205, 255, 0.11), rgba(160, 205, 255, 0) 70%);
+  filter: blur(16px);
+  pointer-events: none;
+}
+
+#plane {
+  position: absolute;
+  left: 0;
+  top: -2%;
+  left: 3%;
+  width: 94%;
+  aspect-ratio: 1;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+  will-change: transform;
+}
+
+/* the slab: three layers behind the playing surface give the glass a
+   visible edge when the plane is tilted */
+.slab {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  transform: translateZ(var(--z));
+  background: #14181c;
+  box-shadow: inset 0 0 0 1px rgba(190, 225, 255, 0.06);
+  pointer-events: none;
+}
+#slab-a { --z: -5px; background: #d8d2c4; }
+#slab-b { --z: -14px; background: #96928a; }
+#slab-c { --z: -26px; background: #4e4e4a; }
+
+#sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  transform: translateZ(1px);
+  pointer-events: none;
+  background:
+    linear-gradient(118deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 26%),
+    linear-gradient(298deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 22%);
+  box-shadow: 0 0 90px rgba(180, 215, 255, 0.10);
 }
 
 #board {
@@ -169,21 +239,100 @@ button.primary:active { transform: translateY(1px); }
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   grid-template-rows: repeat(8, 1fr);
+  transform-style: preserve-3d;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px rgba(190, 225, 255, 0.10),
+    0 40px 80px rgba(0, 0, 0, 0.55);
 }
 
-.sq { position: relative; display: flex; align-items: center; justify-content: center; }
-.sq.light { background: var(--sq-light); }
-.sq.dark { background: var(--sq-dark); }
+.sq {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transform-style: preserve-3d;
+  /* lifts the square's hit area off the board surface — without it the
+     middle ranks fall through to #board and taps are ignored */
+  transform: translateZ(0.1px);
+}
+.sq.light {
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 60%),
+    var(--sq-light);
+}
+.sq.dark {
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0.06) 70%),
+    var(--sq-dark);
+}
 
-.sq img {
-  width: 88%;
-  height: 88%;
-  display: block;
+/* ---------- pieces ---------- */
+
+.pc-pos {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
   pointer-events: none;
-  -webkit-user-drag: none;
   will-change: transform;
 }
-.sq.moving img { transition: transform 150ms cubic-bezier(0.22, 0.61, 0.36, 1); }
+
+.pc-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: calc(100% * var(--piece));
+  height: calc(100% * var(--piece));
+  margin-left: calc(-50% * var(--piece));
+  /* cancel the plane's tilt: the drawing stands up off the glass */
+  transform-origin: 50% 87.5%;
+  /* the inverse of the plane's rotation, so the drawing stays upright */
+  transform: rotateY(calc(-1 * var(--ry))) rotateX(calc(-1 * var(--rx)));
+  transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.pc-wrap.refl {
+  transform: rotateY(calc(-1 * var(--ry))) rotateX(calc(-1 * var(--rx))) scaleY(-1);
+  opacity: 0.085;
+  filter: blur(1.2px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 42%);
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 42%);
+}
+
+.pc {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.45));
+}
+
+/* the ink: white is a line with a breath of body, black is the same line
+   flooded with ink. The draw-on is driven from app.js with inline styles. */
+.pc path {
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: 0;
+}
+.pc.w path.s { fill: rgba(20, 22, 26, 0.06); }
+.pc.b path.s { fill: #14161a; }
+
+/* shadow and reflection live on the glass, so they do not stand up */
+.shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 2%;
+  width: 56%;
+  height: 22%;
+  margin-left: -28%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0) 100%);
+  transform: translateZ(0.5px);
+  pointer-events: none;
+  filter: blur(1px);
+}
+.sq.moving .shadow { opacity: 0.35; }
 
 /* square overlays */
 .sq::after {
@@ -194,14 +343,18 @@ button.primary:active { transform: translateY(1px); }
   opacity: 0;
   transition: opacity 0.12s;
 }
-.sq.last::after { background: rgba(255, 236, 160, 0.28); opacity: 1; }
-.sq.sel::after { background: var(--glow); opacity: 1; box-shadow: inset 0 0 0 2px rgba(190, 235, 255, 0.75); }
+.sq.last::after { background: rgba(255, 226, 120, 0.34); opacity: 1; }
+.sq.sel::after {
+  background: var(--glow);
+  opacity: 1;
+  box-shadow: inset 0 0 0 2px rgba(40, 120, 180, 0.75);
+}
 .sq.check::after {
   background: radial-gradient(circle, rgba(255, 90, 80, 0.85) 0%, rgba(255, 90, 80, 0) 68%);
   opacity: 1;
 }
 
-/* legal-move markers are separate nodes so they can sit above the piece */
+/* legal-move markers */
 .hint {
   position: absolute;
   inset: 0;
@@ -210,16 +363,17 @@ button.primary:active { transform: translateY(1px); }
   pointer-events: none;
 }
 .hint i {
-  width: 26%;
-  height: 26%;
+  width: 24%;
+  height: 24%;
   border-radius: 50%;
   background: rgba(20, 30, 25, 0.30);
+  box-shadow: 0 0 0 1px rgba(20, 30, 25, 0.06);
 }
 .hint.cap i {
-  width: 86%;
-  height: 86%;
+  width: 84%;
+  height: 84%;
   background: transparent;
-  border: 4px solid rgba(20, 30, 25, 0.28);
+  border: 3px solid rgba(20, 30, 25, 0.30);
   border-radius: 50%;
 }
 
@@ -227,54 +381,38 @@ button.primary:active { transform: translateY(1px); }
 #ghost {
   position: fixed;
   z-index: 40;
-  width: calc(var(--board) / 8);
-  height: calc(var(--board) / 8);
+  width: calc(var(--board) / 8 * var(--piece));
+  height: calc(var(--board) / 8 * var(--piece));
   pointer-events: none;
-  transform: translate(-50%, -50%) scale(1.06);
-  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55));
+  transform: translate(-50%, -58%);
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.6));
   will-change: left, top;
 }
+#ghost svg { width: 100%; height: 100%; overflow: visible; }
 
 /* ---------- glass HUD ---------- */
 
 #hud {
   position: absolute;
-  left: 0; right: 0; bottom: 6px;
+  left: 0; right: 0; bottom: 4px;
   isolation: isolate;
-  padding: 0 12px;
+  padding: 0 10px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   gap: 2px;
-  max-height: 46%;
+  max-height: 58px;
   overflow: hidden;
   pointer-events: none;
-  /* a soft fade so old lines dissolve instead of stacking into a wall */
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 32%);
   mask-image: linear-gradient(to bottom, transparent 0%, #000 32%);
 }
 
-#hud::before {
-  content: "";
-  position: absolute;
-  inset: -26px -12px -6px;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(
-    to top,
-    rgba(4, 6, 8, 0.82) 0%,
-    rgba(4, 6, 8, 0.62) 45%,
-    rgba(4, 6, 8, 0.22) 78%,
-    rgba(4, 6, 8, 0) 100%
-  );
-}
 
 
 .line {
   font: 500 13.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
   letter-spacing: 0.01em;
-  /* Written on the glass: white ink over an edgeless vignette. The vignette
-     is a gradient, not a panel — nothing here has a border or a box. */
   color: rgba(255, 255, 255, 0.97);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 12px rgba(0, 0, 0, 0.6);
   transition: opacity 0.6s ease, transform 0.2s ease;
@@ -310,17 +448,18 @@ button.primary:active { transform: translateY(1px); }
   display: grid;
   place-items: center;
   gap: 10px;
+  z-index: 3;
 }
 #promo .row { display: flex; gap: 10px; }
 #promo button {
-  width: 54px; height: 54px;
+  width: 62px; height: 62px;
   display: grid; place-items: center;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.06);
   cursor: pointer;
 }
-#promo img { width: 40px; height: 40px; }
+#promo svg { width: 44px; height: 44px; }
 
 #banner {
   position: absolute;
@@ -333,6 +472,7 @@ button.primary:active { transform: translateY(1px); }
   letter-spacing: 0.04em;
   text-align: center;
   padding: 20px;
+  z-index: 4;
 }
 #banner small { display: block; color: var(--dim); font-size: 13px; margin-top: 8px; letter-spacing: 0.06em; }
 
@@ -374,5 +514,5 @@ button.primary:active { transform: translateY(1px); }
 #controls button[hidden] { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sq img, .sq::after, .line { transition: none !important; }
+  .pc path, .sq::after, .line { transition: none !important; }
 }

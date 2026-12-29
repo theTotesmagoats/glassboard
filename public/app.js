@@ -11,7 +11,7 @@ const el = {
   lobby: $("lobby"), game: $("game"),
   tcPicker: $("tc-picker"), newGame: $("new-game"),
   joinCode: $("join-code"), joinBtn: $("join-btn"), note: $("lobby-note"),
-  boardWrap: $("board-wrap"), board: $("board"), hud: $("hud"),
+  stage: $("stage"), board: $("board"), hud: $("hud"),
   chatForm: $("chat-form"), chatInput: $("chat-input"),
   promo: $("promo"), banner: $("banner"), moves: $("moves"),
   topName: $("top-name"), bottomName: $("bottom-name"),
@@ -182,11 +182,57 @@ function displayIndex(sq) {
   return r * 8 + c;
 }
 
-function pieceImg(p) {
-  return `<img src="/pieces/${p.c}${p.t}.svg" alt="" draggable="false">`;
+// Pieces are inline SVG so their single stroke can be drawn on. Templates are
+// fetched once at boot; every piece on the board is a fresh clone.
+const PIECE_SRC = {};
+async function loadPieces() {
+  const jobs = [];
+  for (const c of ["w", "b"]) {
+    for (const t of ["p", "n", "b", "r", "q", "k"]) {
+      jobs.push(
+        fetch(`/pieces/${c}${t}.svg`)
+          .then((r) => r.text())
+          .then((txt) => { PIECE_SRC[c + t] = txt; })
+      );
+    }
+  }
+  await Promise.all(jobs);
+}
+
+function pieceSvg(p) {
+  const src = PIECE_SRC[p.c + p.t];
+  if (!src) return document.createElement("span");
+  const holder = document.createElement("div");
+  holder.innerHTML = src;
+  const svg = holder.firstElementChild;
+  svg.setAttribute("class", "pc " + p.c);
+  svg.setAttribute("aria-hidden", "true");
+  return svg;
+}
+
+// A piece on the board: a position wrapper that travels in the board plane,
+// a counter-rotated wrapper that stands the drawing up, and the drawing.
+function pieceNode(p) {
+  const pos = document.createElement("div");
+  pos.className = "pc-pos";
+  const shadow = document.createElement("div");
+  shadow.className = "shadow";
+  const refl = document.createElement("div");
+  refl.className = "pc-wrap refl";
+  refl.appendChild(pieceSvg(p));
+  const wrap = document.createElement("div");
+  wrap.className = "pc-wrap";
+  const svg = pieceSvg(p);
+  wrap.appendChild(svg);
+  pos.appendChild(shadow);
+  pos.appendChild(refl);
+  pos.appendChild(wrap);
+  return pos;
 }
 
 let squares = [];
+
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function buildBoard() {
   el.board.innerHTML = "";
@@ -208,46 +254,108 @@ function drawBoard() {
   for (let i = 0; i < 64; i++) {
     const sq = squares[i];
     const name = squareAt(Math.floor(i / 8), i % 8);
+    sq.dataset.sq = name;
+
     // FEN array is rank 8..1 in file order; index it by real square.
     const fi = (8 - +name[1]) * 8 + FILES.indexOf(name[0]);
     const p = fen[fi];
 
-    let html = "";
-    if (p) html += pieceImg(p);
+    sq.replaceChildren();
+    sq.classList.toggle("sel", sel === name);
+    sq.classList.toggle(
+      "last",
+      !!S.lastMove && (S.lastMove.from === name || S.lastMove.to === name)
+    );
+    sq.classList.toggle("check", !!(p && p.t === "k" && inCheck && p.c === S.turn));
 
-    if (sel === name) sq.classList.add("sel"); else sq.classList.remove("sel");
-    if (S.lastMove && (S.lastMove.from === name || S.lastMove.to === name)) sq.classList.add("last");
-    else sq.classList.remove("last");
-
-    const king = p && p.t === "k" && inCheck && p.c === S.turn;
-    if (king) sq.classList.add("check"); else sq.classList.remove("check");
-
+    if (p) sq.appendChild(pieceNode(p));
     if (sel && hints.includes(name)) {
-      const isCap = !!p;
-      html += `<span class="hint ${isCap ? "cap" : ""}"><i></i></span>`;
+      const hint = document.createElement("span");
+      hint.className = "hint" + (p ? " cap" : "");
+      hint.appendChild(document.createElement("i"));
+      sq.appendChild(hint);
     }
-    sq.innerHTML = html;
   }
 }
 
-function animateLastMove() {
-  if (!S || !S.lastMove) return;
-  const from = displayIndex(S.lastMove.from);
-  const to = displayIndex(S.lastMove.to);
-  if (from === to) return;
-  const img = squares[to].querySelector("img");
-  if (!img) return;
+// ---------- ink ----------
+// Every piece is one stroke with pathLength="100", so a draw-on is just a
+// dash offset. No measuring, no per-piece maths.
 
-  const size = el.board.clientWidth / 8;
-  const dx = ((from % 8) - (to % 8)) * size;
-  const dy = (Math.floor(from / 8) - Math.floor(to / 8)) * size;
+function inkOf(svg) {
+  return svg && svg.querySelector("path.s");
+}
 
-  squares[to].classList.add("moving");
-  img.style.transform = `translate(${dx}px, ${dy}px)`;
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => { img.style.transform = ""; });
+function drawIn(svg, delay = 0, dur = 380) {
+  if (!svg || REDUCED) return;
+  [...svg.querySelectorAll("path")].forEach((path, i) => {
+    const filled = path.getAttribute("fill") !== "none";
+    const d0 = delay + i * 90;
+    path.style.strokeDasharray = "100";
+    path.style.strokeDashoffset = "100";
+    if (filled) path.style.fillOpacity = "0";
+    requestAnimationFrame(() => {
+      let tr = `stroke-dashoffset ${dur}ms cubic-bezier(.33,.06,.2,1) ${d0}ms`;
+      if (filled) tr += `, fill-opacity ${Math.round(dur * 0.7)}ms ease ${d0 + dur * 0.2}ms`;
+      path.style.transition = tr;
+      path.style.strokeDashoffset = "0";
+      if (filled) path.style.fillOpacity = "1";
+    });
   });
-  setTimeout(() => squares[to].classList.remove("moving"), 220);
+}
+
+// The old square keeps a ghost of the piece whose line is pulled back into
+// the pen, while the new square is being drawn.
+function retractAt(sqName, svg) {
+  if (!svg) return;
+  const sq = squares[displayIndex(sqName)];
+  if (!sq) return;
+  const pos = document.createElement("div");
+  pos.className = "pc-pos";
+  pos.style.pointerEvents = "none";
+  const wrap = document.createElement("div");
+  wrap.className = "pc-wrap";
+  wrap.appendChild(svg);
+  pos.appendChild(wrap);
+  sq.appendChild(pos);
+
+  const paths = [...svg.querySelectorAll("path")];
+  if (!paths.length || REDUCED) {
+    setTimeout(() => pos.remove(), 140);
+    return;
+  }
+  for (const path of paths) {
+    path.style.strokeDasharray = "100";
+    path.style.strokeDashoffset = "0";
+  }
+  requestAnimationFrame(() => {
+    for (const path of paths) {
+      path.style.transition = "stroke-dashoffset 200ms cubic-bezier(.4,0,.7,.3)";
+      path.style.strokeDashoffset = "100";
+    }
+    wrap.style.transition = "opacity 200ms ease";
+    wrap.style.opacity = "0";
+  });
+  setTimeout(() => pos.remove(), 240);
+}
+
+// The arriving piece travels across the glass while its line is being drawn,
+// lifted a little off the surface at the middle of the arc.
+function travel(pos, fromSq, toSq) {
+  if (!pos || REDUCED) return;
+  const a = displayIndex(fromSq), b = displayIndex(toSq);
+  const dx = ((a % 8) - (b % 8)) * 100;
+  const dy = (Math.floor(a / 8) - Math.floor(b / 8)) * 100;
+  if (!dx && !dy) return;
+  const lift = Math.min(46, Math.max(18, Math.hypot(dx, dy) * 0.14));
+  pos.animate(
+    [
+      { transform: `translate3d(${dx}%, ${dy}%, 0)` },
+      { transform: `translate3d(${dx * 0.42}%, ${dy * 0.42}%, 0) translateZ(${lift}px)`, offset: 0.52 },
+      { transform: "translate3d(0, 0, 0)" },
+    ],
+    { duration: 300, easing: "cubic-bezier(.34,.08,.24,1)" }
+  );
 }
 
 function seatLabel(seat) {
@@ -260,11 +368,33 @@ function onState() {
   if (!S) return;
 
   if (!squares.length) buildBoard();
-  drawBoard();
-  if (S.moveCount !== lastRenderedMove) {
-    if (lastRenderedMove >= 0) animateLastMove();
-    lastRenderedMove = S.moveCount;
+
+  const moved = S.moveCount !== lastRenderedMove;
+  // Grab the ink that is about to vanish before the redraw replaces it: the
+  // mover on its old square, and — on a capture — the piece it takes.
+  let ghost = null;
+  let victim = null;
+  if (moved && lastRenderedMove >= 0 && S.lastMove) {
+    const from = squares[displayIndex(S.lastMove.from)];
+    const svg = from && from.querySelector("svg");
+    if (svg) ghost = svg.cloneNode(true);
+    const to = squares[displayIndex(S.lastMove.to)];
+    const taken = to && to.querySelector("svg");
+    if (taken) victim = taken.cloneNode(true);
   }
+
+  drawBoard();
+
+  if (moved && lastRenderedMove >= 0 && S.lastMove) {
+    if (victim) retractAt(S.lastMove.to, victim);
+    if (ghost) retractAt(S.lastMove.from, ghost);
+    const arrived = squares[displayIndex(S.lastMove.to)];
+    const svg = arrived && arrived.querySelector("svg");
+    const pos = arrived && arrived.querySelector(".pc-pos");
+    if (svg) drawIn(svg, 40, 380);
+    if (pos) travel(pos, S.lastMove.from, S.lastMove.to);
+  }
+  lastRenderedMove = S.moveCount;
 
   const top = mySeat === "b" ? "w" : "b";
   const bottom = mySeat === "b" ? "b" : "w";
@@ -382,12 +512,16 @@ el.chatForm.addEventListener("submit", (e) => {
 
 // ---------- board input ----------
 
+// Hit-test against the document's hit stack rather than board-rect maths:
+// the board is tilted in 3D and a standing piece can occlude a square, so
+// elementFromPoint can land on #board. elementsFromPoint still lists the
+// square that is under the pointer, so take the first square in the stack.
 function squareFromPoint(x, y) {
-  const r = el.board.getBoundingClientRect();
-  const c = Math.floor((x - r.left) / (r.width / 8));
-  const row = Math.floor((y - r.top) / (r.height / 8));
-  if (c < 0 || c > 7 || row < 0 || row > 7) return null;
-  return squareAt(row, c);
+  for (const node of document.elementsFromPoint(x, y)) {
+    const sq = node.closest && node.closest("[data-sq]");
+    if (sq) return sq.dataset.sq;
+  }
+  return null;
 }
 
 function pieceAt(sq) {
@@ -430,7 +564,8 @@ function askPromotion(from, to) {
   for (const t of ["q", "r", "b", "n"]) {
     const b = document.createElement("button");
     b.type = "button";
-    b.innerHTML = `<img src="/pieces/${color}${t}.svg" alt="${t}">`;
+    b.appendChild(pieceSvg({ c: color, t }));
+    b.setAttribute("aria-label", t);
     b.addEventListener("click", () => {
       el.promo.hidden = true;
       send({ t: "move", from, to, promotion: t });
@@ -442,7 +577,7 @@ function askPromotion(from, to) {
   return true;
 }
 
-el.boardWrap.addEventListener("pointerdown", (e) => {
+el.stage.addEventListener("pointerdown", (e) => {
   if (!S || S.status !== "playing" || !mySeat) return;
   if (e.target.closest("#promo")) return;
 
@@ -457,29 +592,29 @@ el.boardWrap.addEventListener("pointerdown", (e) => {
   if (mine) {
     if (S.turn !== mySeat) return;
     selectSquare(sq);
-    const ghost = document.createElement("img");
+    const ghost = document.createElement("div");
     ghost.id = "ghost";
-    ghost.src = `/pieces/${p.c}${p.t}.svg`;
+    ghost.appendChild(pieceSvg(p));
     ghost.style.left = `${e.clientX}px`;
     ghost.style.top = `${e.clientY}px`;
     ghost.style.opacity = "0";
     document.body.appendChild(ghost);
     dragging = { from: sq, ghost, pointerId: e.pointerId, moved: false, startX: e.clientX, startY: e.clientY };
-    el.boardWrap.setPointerCapture(e.pointerId);
+    el.stage.setPointerCapture(e.pointerId);
     return;
   }
 
   if (sel && hints.includes(sq)) {
     // Commit on release, so a finger can still slide to another square.
     pendingTarget = sq;
-    el.boardWrap.setPointerCapture(e.pointerId);
+    el.stage.setPointerCapture(e.pointerId);
     return;
   }
 
   clearSelection();
 });
 
-el.boardWrap.addEventListener("pointermove", (e) => {
+el.stage.addEventListener("pointermove", (e) => {
   if (!dragging) return;
   const dx = e.clientX - dragging.startX;
   const dy = e.clientY - dragging.startY;
@@ -487,22 +622,22 @@ el.boardWrap.addEventListener("pointermove", (e) => {
     dragging.moved = true;
     dragging.ghost.style.opacity = "1";
     const from = squares[displayIndex(dragging.from)];
-    const img = from.querySelector("img");
-    if (img) img.style.opacity = "0.25";
+    const pc = from.querySelector(".pc-wrap");
+    if (pc) pc.style.opacity = "0.22";
   }
   dragging.ghost.style.left = `${e.clientX}px`;
   dragging.ghost.style.top = `${e.clientY}px`;
 });
 
-el.boardWrap.addEventListener("pointerup", (e) => {
+el.stage.addEventListener("pointerup", (e) => {
   const sq = squareFromPoint(e.clientX, e.clientY);
 
   if (dragging) {
     const d = dragging;
     dragging = null;
     d.ghost.remove();
-    const img = squares[displayIndex(d.from)].querySelector("img");
-    if (img) img.style.opacity = "";
+    const pc = squares[displayIndex(d.from)].querySelector(".pc-wrap");
+    if (pc) pc.style.opacity = "";
 
     if (d.moved) {
       if (sq && sq !== d.from) {
@@ -523,13 +658,35 @@ el.boardWrap.addEventListener("pointerup", (e) => {
   }
 });
 
-el.boardWrap.addEventListener("pointercancel", () => {
+el.stage.addEventListener("pointercancel", () => {
   if (dragging) {
     dragging.ghost.remove();
     dragging = null;
   }
   pendingTarget = null;
 });
+
+// ---------- parallax ----------
+// A few degrees of lean that follows a mouse or a finger across the glass.
+// Pointer only; touch is left alone so a drag never shifts the board under it.
+if (matchMedia("(hover: hover) and (pointer: fine)").matches && !REDUCED) {
+  const tilt = 42;
+  let raf = 0, px = 0, py = 0;
+  const apply = () => {
+    raf = 0;
+    el.stage.style.setProperty("--ry", `${(px * 3).toFixed(2)}deg`);
+    el.stage.style.setProperty("--rx", `${(tilt - py * 2.6).toFixed(2)}deg`);
+  };
+  addEventListener("pointermove", (e) => {
+    px = (e.clientX / innerWidth) * 2 - 1;
+    py = (e.clientY / innerHeight) * 2 - 1;
+    if (!raf) raf = requestAnimationFrame(apply);
+  });
+  addEventListener("pointerleave", () => {
+    px = 0; py = 0;
+    if (!raf) raf = requestAnimationFrame(apply);
+  });
+}
 
 // ---------- controls ----------
 
@@ -552,5 +709,7 @@ document.addEventListener("visibilitychange", () => {
 // ---------- boot ----------
 
 buildTcPicker();
-const code = roomFromPath();
-if (code) enterRoom(code);
+loadPieces().then(() => {
+  const code = roomFromPath();
+  if (code) enterRoom(code);
+});
