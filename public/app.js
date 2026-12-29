@@ -278,10 +278,6 @@ function drawBoard() {
 // Every piece is one stroke with pathLength="100", so a draw-on is just a
 // dash offset. No measuring, no per-piece maths.
 
-function inkOf(svg) {
-  return svg && svg.querySelector("path.s");
-}
-
 function drawIn(svg, delay = 0, dur = 380) {
   if (!svg || REDUCED) return;
   [...svg.querySelectorAll("path")].forEach((path, i) => {

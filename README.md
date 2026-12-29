@@ -4,6 +4,9 @@ Two-player chess. A board, two clocks, and a chat written on the glass.
 
 - **Free to host.** Cloudflare Workers + one Durable Object per room. No
   database, no server to babysit, no build step.
+- **A slab of glass in a dark room.** The board is tilted in CSS 3D; every
+  piece is a Picasso-ish single-line drawing that stands upright on the
+  surface, and moves by being drawn into its new square.
 - **No runtime dependencies.** The rules engine is `chess.js` (BSD-2), vendored
   into `public/vendor/` so the browser and the Worker run the same file.
 - **Server-authoritative.** The client never decides a move, a clock value, or
@@ -69,6 +72,43 @@ Free plan: 100,000 requests/day, 13,000 GB-s/day, 5 GB storage. Rooms hibernate
 when nobody moves, so an idle game costs nothing. A finished game is a few
 hundred messages.
 
+## The board
+
+Three nested layers do the 3D, and nothing else:
+
+```
+#stage            perspective: 1800px, perspective-origin: 50% 62%
+  #plane          rotateX(var(--rx)) rotateY(var(--ry))   ← the tilt + parallax
+    .slab ×3      translateZ(-5/-14/-26px)                ← the glass edge
+    #board        8×8 grid, transform-style: preserve-3d
+      .sq        flat on the glass
+        .pc-pos  translate3d() during a move, in the plane
+          .shadow  the contact shadow, lying on the glass
+          .pc-wrap rotateY(-ry) rotateX(-rx)            ← cancels the tilt
+            svg.pc  the drawing, standing upright
+    #sheen        a specular sweep over the whole slab
+```
+
+- **Pieces are billboards.** The plane is tilted, the piece counter-rotates
+  about its foot, so the drawing stands up while the squares stay flat. The
+  inverse is `rotateY(-ry) rotateX(-rx)` — the plane's own rotation, reversed
+  and in the opposite order.
+- **Piece size is `--piece` in squares.** A tilted plane foreshortens the
+  squares but not the standing piece, so 1.2 squares of box reads as ~1.5
+  squares of height. Bigger than ~1.3 and each rank buries the one behind it.
+- **A move is a draw-on.** Every path carries `pathLength="100"`, so the
+  animation is just `stroke-dashoffset: 100 → 0`. The arriving piece travels
+  across the glass (a three-keyframe arc that lifts it in Z at the midpoint)
+  while its line is drawn; the old square keeps a ghost whose line is pulled
+  back into the pen; a captured piece is erased the same way.
+- **Hit-test with `elementsFromPoint`.** A standing piece can occlude the
+  square behind it, and `elementFromPoint` then lands on `#board`. The stack
+  still lists the square, so take the first `[data-sq]` in it.
+- **Black is flooded ink.** White is the line alone; black is the same line
+  filled, with the doubled-back interior marks scratched out in the light of
+  the glass. The generator emits the contour and the interior as two paths for
+  exactly that reason.
+
 ## How the clock works
 
 The server stores `remaining` milliseconds per side plus `startedAt` — the
@@ -115,9 +155,13 @@ Timeout loses, unless the winner cannot mate with what is left on the board
   first pass; it is superseded.)
 - Rules: [chess.js](https://github.com/jhlywa/chess.js), BSD-2-Clause.
 
-Browser tests (`visual.mjs`, `checkmate.mjs`, `desktop.mjs`) need Playwright:
+Browser tests (`visual.mjs`, `checkmate.mjs`, `desktop.mjs`) need Playwright.
+They address squares by name (`.sq[data-sq="e2"]`) rather than by board-rect
+maths, because the board is a tilted plane in 3D:
 
 ```bash
 npm i -D playwright && npx playwright install chromium
 node test/visual.mjs
+node test/checkmate.mjs
+node test/desktop.mjs
 ```
