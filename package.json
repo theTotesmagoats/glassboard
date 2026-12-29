@@ -1,0 +1,19 @@
+{
+  "name": "glassboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Glassboard — two-player chess with a clock and a chat written on glass.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail",
+    "test": "node test/smoke.mjs"
+  },
+  "dependencies": {
+    "chess.js": "1.4.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.42.0"
+  }
+}

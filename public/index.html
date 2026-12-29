@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#0b0d10">
+<title>Glassboard</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%230b0d10'/><text y='24' x='6' font-size='22' fill='%23e9e4d8' font-family='monospace'>♞</text></svg>">
+</head>
+<body>
+<main id="app">
+
+  <section id="lobby">
+    <h1>Glassboard</h1>
+    <p class="sub">chess, a clock, and a chat written on the glass</p>
+
+    <div class="tc" id="tc-picker" role="radiogroup" aria-label="Time control"></div>
+    <button id="new-game" class="primary">New game</button>
+
+    <div class="join">
+      <input id="join-code" inputmode="text" autocomplete="off" spellcheck="false"
+             maxlength="5" placeholder="room code" aria-label="Room code">
+      <button id="join-btn">Join</button>
+    </div>
+
+    <p id="lobby-note" class="note" hidden></p>
+  </section>
+
+  <section id="game" hidden>
+    <header class="seat" id="seat-top">
+      <span class="who"><span class="dot" id="top-dot"></span><span id="top-name">—</span></span>
+      <span class="clock" id="top-clock">0:00</span>
+    </header>
+
+    <div id="board-wrap">
+      <div id="board" role="application" aria-label="Chess board"></div>
+      <div id="hud" aria-live="polite"></div>
+      <div id="promo" hidden></div>
+      <div id="banner" hidden></div>
+    </div>
+
+    <footer class="seat" id="seat-bottom">
+      <span class="clock" id="bottom-clock">0:00</span>
+      <span class="who"><span id="bottom-name">—</span><span class="dot" id="bottom-dot"></span></span>
+    </footer>
+
+    <form id="chat-form" autocomplete="off">
+      <input id="chat-input" maxlength="300" placeholder="say something" aria-label="Message">
+    </form>
+
+    <div id="moves" aria-label="Move list"></div>
+
+    <div id="controls">
+      <button id="btn-draw">offer draw</button>
+      <button id="btn-resign">resign</button>
+      <button id="btn-rematch" hidden>rematch</button>
+      <span class="spacer"></span>
+      <button id="btn-copy">copy link</button>
+    </div>
+  </section>
+
+</main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

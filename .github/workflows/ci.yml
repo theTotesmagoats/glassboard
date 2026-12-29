@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Clock and rules math
+        run: node test/clock.test.mjs
+
+      - name: Start the worker
+        run: |
+          npx wrangler dev --port 8787 > /tmp/dev.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -sf http://127.0.0.1:8787/ > /dev/null && break
+            sleep 1
+          done
+          tail -5 /tmp/dev.log
+
+      - name: End-to-end over the wire
+        run: node test/smoke.mjs
+
+      - name: Flag fall (real 1+0 timeout)
+        run: node test/timeout.mjs

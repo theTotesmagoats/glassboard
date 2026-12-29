@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "glassboard",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-11-01",
+
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // /r/ABCDE is a client route, so unknown paths fall back to index.html.
+    "not_found_handling": "single-page-application"
+  },
+
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+
+  // SQLite-backed Durable Objects are the only kind available on the free plan.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+
+  "observability": { "enabled": true }
+}
