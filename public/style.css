@@ -254,19 +254,33 @@ button.primary:active { transform: translateY(1px); }
   mask-image: linear-gradient(to bottom, transparent 0%, #000 32%);
 }
 
+#hud::before {
+  content: "";
+  position: absolute;
+  inset: -26px -12px -6px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(4, 6, 8, 0.82) 0%,
+    rgba(4, 6, 8, 0.62) 45%,
+    rgba(4, 6, 8, 0.22) 78%,
+    rgba(4, 6, 8, 0) 100%
+  );
+}
+
 
 .line {
-  font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 500 13.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
   letter-spacing: 0.01em;
-  /* Written on the glass: white ink that inverts against whatever sits
-     behind it, so it reads over a white rook and a dark square alike.
-     No plate, no halo, no shadow. */
-  color: #fff;
-  mix-blend-mode: difference;
+  /* Written on the glass: white ink over an edgeless vignette. The vignette
+     is a gradient, not a panel — nothing here has a border or a box. */
+  color: rgba(255, 255, 255, 0.97);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 12px rgba(0, 0, 0, 0.6);
   transition: opacity 0.6s ease, transform 0.2s ease;
   will-change: opacity;
 }
-.line .nm { opacity: 0.55; margin-right: 6px; }
+.line .nm { color: #a8dcf2; opacity: 0.9; margin-right: 6px; }
 .line.fade { opacity: 0; }
 .line.sys { color: rgba(190, 235, 255, 0.92); font-style: italic; }
 
